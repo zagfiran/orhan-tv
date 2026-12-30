@@ -22,7 +22,8 @@ class H(BaseHTTPRequestHandler):
            'get_live_streams':[{'name':'Sahte Kanal','stream_id':1,'category_id':'1'}],
            'get_vod_streams':[{'name':'Sahte Film','stream_id':2,'category_id':'1','container_extension':'mkv'}] if cat else [], # yalnızca kategoriyle verir
            'get_series':[{'name':'Sahte Dizi','series_id':3,'category_id':'1'}],
-           'get_series_info':{'episodes':{'1':[{'id':'4','episode_num':1,'title':'','container_extension':'mkv','season':1}]}}}.get(a,[])
+           'get_vod_info':{'info':{'plot':'Deneme filminin konusu burada yazar. Bir kedi, kayıp bir yayını bulmak için şehri dolaşır.','genre':'Macera','releasedate':'2026-05-01','duration':'01:45:32','rating':'7.4','director':'Deneme Yönetmen','cast':'Birinci Oyuncu, İkinci Oyuncu'},'movie_data':{'stream_id':2}},
+           'get_series_info':{'info':{'plot':'Deneme dizisinin konusu.','genre':'Dram','rating':'8'},'episodes':{'1':[{'id':'4','episode_num':1,'title':'','container_extension':'mkv','season':1}]}}}.get(a,[])
         b=json.dumps(d).encode();self.send_response(200);self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
 threading.Thread(target=ThreadingHTTPServer(('0.0.0.0',8000),H).serve_forever,daemon=True).start()
 def adb(*a):return subprocess.run(['adb','shell',*a],capture_output=True,text=True).stdout
@@ -84,6 +85,8 @@ def gestures():
     print('ses',v,'isik',b,'ekran',m,flush=True)
     if not(len(v)==2 and v[1]>v[0] and len(b)==2 and b[1]>b[0] and m==['1']):print('HAREKET HATASI');why();sys.exit(1)
     print('OK kaydırma ve boyut düğmesi')
-tap(wait(txt('Filmler'),'Filmler düğmesi'));tap(wait(txt('Sahte Film'),'film listesi (kategoriyle)'));gestures();watch('MKV film oynuyor','film')
-tap(wait(txt('Diziler'),'Diziler düğmesi'));tap(wait(txt('Sahte Dizi'),'dizi listesi'));tap(wait(txt('1. sezon 1. bölüm'),'bölümler'));watch('dizi bölümü oynuyor','dizi')
+tap(wait(txt('Filmler'),'Filmler düğmesi'));tap(wait(txt('Sahte Film'),'film listesi (kategoriyle)'));wait(txt('Deneme filminin konusu'),'film özeti');shot('ozet');tap(wait(txt('İzle'),'İzle düğmesi'));gestures();watch('MKV film oynuyor','film')
+if any(txt('İzle')(n) for n in nodes()):adb('input','keyevent','4');time.sleep(2)
+shot('filmler')
+tap(wait(txt('Diziler'),'Diziler düğmesi'));tap(wait(txt('Sahte Dizi'),'dizi listesi'));wait(txt('Deneme dizisinin konusu'),'dizi özeti');shot('bolumler');tap(wait(txt('1. sezon 1. bölüm'),'bölümler'));watch('dizi bölümü oynuyor','dizi')
 print('TAMAM')

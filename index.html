@@ -117,6 +117,20 @@ dialog textarea{height:70px;resize:vertical}
 @media(max-width:800px) and (orientation:portrait){body{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}#box{aspect-ratio:16/9;max-height:50dvh}}
 @media(max-width:960px) and (orientation:landscape){body{grid-template-columns:minmax(0,1fr) 300px}}
 @media(max-width:380px){#vol{width:56px;flex-basis:56px}}
+body.nobox{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.nobox #list.grid{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}
+#film{width:min(620px,calc(100% - 24px))}
+#ftop{display:flex;gap:16px;align-items:flex-start}
+#fpic{width:130px;height:auto;aspect-ratio:2/3;font-size:52px}#fpic img{object-fit:cover;padding:0}
+#fhead{flex:1;min-width:0}#film h2{font:700 22px/1.2 Pop,sans-serif;margin:0 0 8px;overflow-wrap:anywhere}
+#fmeta{margin:0;color:var(--gold);font-weight:600}
+#fplot{margin:16px 0 0;white-space:pre-line}
+#fmore{margin:12px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}#fmore b{color:var(--text)}
+#fbtn{display:flex;gap:10px;align-items:center;margin-top:18px}#fbtn .main{margin:0;flex:1}
+#ffav{font-size:24px;width:52px;padding:0;flex:none}#ffav[aria-pressed=true]{color:var(--gold)}
+#sum{margin:0 12px 8px;padding:12px;border-radius:14px;background:var(--soft);display:block;text-align:left;flex:none;font-size:15px}
+#sum b{display:block;color:var(--gold);font-size:14px}#sum span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#sum[aria-expanded=true]{max-height:45dvh;overflow:auto}#sum[aria-expanded=true] span{display:block}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -134,6 +148,7 @@ dialog textarea{height:70px;resize:vertical}
  <div id="secs"><button data-s="live" aria-pressed="true">Canlı</button><button data-s="movie" aria-pressed="false">Filmler</button><button data-s="series" aria-pressed="false">Diziler</button></div>
  <div id="bar"><input id="q" type="search" placeholder="Ara" aria-label="Listede ara"><select id="group" aria-label="Kategori"><option value="">Tümü</option></select></div>
  <button id="back" hidden></button>
+ <button id="sum" aria-expanded="false" hidden><b></b><span></span></button>
  <div id="count" aria-live="polite">Henüz kanal yok. Giriş düğmesine dokun.</div>
  <ul id="list"></ul>
 </section>
@@ -157,6 +172,12 @@ dialog textarea{height:70px;resize:vertical}
  <button type="button" id="demo" class="link">Test yayınlarını aç</button>
  <button type="button" id="cancel" class="link">Kapat</button>
 </form>
+</dialog>
+<dialog id="film" aria-labelledby="fname">
+ <div id="ftop"><span class="tile" id="fpic"></span><div id="fhead"><h2 id="fname"></h2><p id="fmeta"></p></div></div>
+ <div id="fbtn"><button type="button" id="fplay" class="main" autofocus>İzle</button><button type="button" id="ffav" aria-label="Favori"></button></div>
+ <p id="fplot" role="status"></p><p id="fmore"></p>
+ <button type="button" id="fclose" class="link">Kapat</button>
 </dialog>
 <dialog id="about" aria-label="Hakkında">
  <span class="brand"><b>İptv</b><i>O</i></span>
@@ -211,8 +232,13 @@ function setChannels(c,w){
  $('q').value='';filter();
 }
 function wait(t){channels=view=[];shown=0;$('list').replaceChildren();$('count').textContent=t}
+// Görüntü alanı yalnızca içinde bir şey oynarken yer kaplar (uygulamada filmler ayrı oynatıcıda açılır)
+let sec='live';
+function layout(){const hide=NATIVE?!(sec==='live'&&current?.kind==='live'):!current;$('box').hidden=hide;document.body.classList.toggle('nobox',hide)}
 async function openSection(k){
- const id=++secTok,S=sections;$('back').hidden=true;dropLayer(leaveSeries);$('side').dataset.k=k;
+ const id=++secTok,S=sections;sec=k;$('back').hidden=$('sum').hidden=true;
+ if(NATIVE&&k!=='live'&&current){token++;stop();current=null}
+ layout();dropLayer(leaveSeries);$('side').dataset.k=k;
  document.querySelectorAll('#secs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===k));
  if(!S[k]){
   wait('Yükleniyor…');
@@ -226,13 +252,32 @@ function addLayer(f){if(layers.includes(f))return;layers.push(f);history.pushSta
 function dropLayer(f){const i=layers.indexOf(f);if(i>=0){layers.splice(i,1);history.back()}}
 addEventListener('popstate',()=>{const n=history.state?.n||0;while(layers.length>n)layers.pop()()});
 history.replaceState({n:0},'');
-const leaveSeries=()=>openSection('series'),leaveFull=()=>box.classList.remove('full'),leaveDlg=()=>$('dlg').close(),leaveAbout=()=>$('about').close();
+const leaveSeries=()=>openSection('series'),leaveFull=()=>box.classList.remove('full'),leaveDlg=()=>$('dlg').close(),leaveAbout=()=>$('about').close(),leaveFilm=()=>$('film').close();
+// Film sayfası: afiş, özet, oyuncular
+const pick=(o,...k)=>{for(const x of k){const y=o?.[x];if(typeof y==='string'&&y.trim())return y.trim();if(typeof y==='number'&&y)return String(y)}return ''};
+function facts(i){
+ const t=pick(i,'duration').match(/^(\d+):(\d\d):\d\d$/),r=parseFloat(pick(i,'rating'));
+ return [pick(i,'releasedate','releaseDate','release_date').slice(0,4),pick(i,'genre'),t&&(+t[1]||+t[2])?(+t[1]?+t[1]+' sa ':'')+ +t[2]+' dk':'',r>0?'★ '+r.toFixed(1):''].filter(Boolean).join(' · ');
+}
+function paint(el,c){el.replaceChildren([...c.name][0].toLocaleUpperCase('tr'));let h=0;for(const x of c.name)h=(h*31+x.codePointAt(0))>>>0;const p=PAIR[h%PAIR.length];el.style.setProperty('--a',p[0]);el.style.setProperty('--b',p[1]);if(/^https?:/i.test(c.logo)){const i=new Image;i.alt='';i.onerror=()=>i.remove();i.src=c.logo;el.append(i)}}
+let film=null;
+function filmFav(){const on=favs.has(film.url);$('ffav').textContent=on?'★':'☆';$('ffav').setAttribute('aria-pressed',on)}
+async function openFilm(c){
+ film=c;paint($('fpic'),c);$('fname').textContent=c.name;$('fmeta').textContent='';$('fmore').replaceChildren();$('fplot').textContent='Özet yükleniyor…';filmFav();
+ $('film').showModal();$('film').scrollTop=0;addLayer(leaveFilm);
+ try{c.about??=(await c.info())?.info||{}}catch{if(film===c)$('fplot').textContent='Özet şu an alınamadı.';return}
+ if(film!==c)return;const i=c.about;
+ $('fmeta').textContent=facts(i);$('fplot').textContent=pick(i,'plot','description')||'Bu film için özet yok.';
+ for(const [t,x] of [['Yönetmen',pick(i,'director')],['Oyuncular',pick(i,'cast','actors')]])if(x){const b=document.createElement('b');b.textContent=t+': ';$('fmore').append(b,x,document.createElement('br'))}
+}
 function openDlg(){if(!$('dlg').open){$('dlg').showModal();addLayer(leaveDlg)}}
 async function openSeries(c){
  const id=++secTok;addLayer(leaveSeries);$('back').hidden=false;$('back').textContent='‹ '+c.name;wait('Bölümler yükleniyor…');
- try{c.eps??=await c.load()}catch(e){if(id===secTok)wait(e.message);return}
- if(id===secTok)setChannels(c.eps,WORD.ep);
+ try{if(!c.eps){const d=await c.load();c.eps=d.eps;c.about=d.info}}catch(e){if(id===secTok)wait(e.message);return}
+ if(id!==secTok)return;setChannels(c.eps,WORD.ep);
+ const p=pick(c.about,'plot','description'),f=facts(c.about);$('sum').hidden=!p&&!f;$('sum').setAttribute('aria-expanded',false);$('sum').children[0].textContent=f;$('sum').children[1].textContent=p;
 }
+$('sum').onclick=()=>$('sum').setAttribute('aria-expanded',$('sum').getAttribute('aria-expanded')!=='true');
 $('back').onclick=()=>openSection('series');
 document.querySelectorAll('#secs button').forEach(b=>b.onclick=()=>openSection(b.dataset.s));
 async function xtream({server,user,pass}){
@@ -265,13 +310,13 @@ async function xtream({server,user,pass}){
   return items.map(c=>({name:String(c.name||c.title||'Adsız'),group:names.get(String(c.category_id))||'Diğer',logo:c.stream_icon||c.cover||'',...make(c)}));
  };
  const episodes=async(id,name)=>{
-  const e=(await api('get_series_info&series_id='+encodeURIComponent(id)))?.episodes;
-  return Object.entries(e||{}).flatMap(([k,list])=>(Array.isArray(list)?list:[]).map(x=>{
-   const n=x.season??k;return{kind:'series',name:`${n}. sezon ${x.episode_num}. bölüm`+(x.title?' · '+x.title:''),show:name,logo:x.info?.movie_image||'',group:n+'. sezon',url:link('series',x.id,x.container_extension||'mp4')}}));
+  const d=await api('get_series_info&series_id='+encodeURIComponent(id)),e=d?.episodes;
+  return{info:d?.info||{},eps:Object.entries(e||{}).flatMap(([k,list])=>(Array.isArray(list)?list:[]).map(x=>{
+   const n=x.season??k;return{kind:'series',name:`${n}. sezon ${x.episode_num}. bölüm`+(x.title?' · '+x.title:''),show:name,logo:x.info?.movie_image||'',group:n+'. sezon',url:link('series',x.id,x.container_extension||'mp4')}}))};
  };
  const L={
   live:()=>get('get_live_categories','get_live_streams',c=>({kind:'live',url:link('live',c.stream_id,ext)})),
-  movie:()=>get('get_vod_categories','get_vod_streams',c=>({kind:'movie',url:link('movie',c.stream_id,c.container_extension||'mp4')})),
+  movie:()=>get('get_vod_categories','get_vod_streams',c=>({kind:'movie',url:link('movie',c.stream_id,c.container_extension||'mp4'),info:()=>api('get_vod_info&vod_id='+encodeURIComponent(c.stream_id))})),
   series:()=>get('get_series_categories','get_series',c=>({kind:'show',url:'series:'+base+':'+c.series_id,load:()=>episodes(c.series_id,c.name)}))
  };
  const live=await L.live();
@@ -292,7 +337,7 @@ function more(){
   const tile=document.createElement('span'),nm=document.createElement('span'),eq=document.createElement('span');
   tile.className='tile';tile.textContent=[...c.name][0].toLocaleUpperCase('tr');const [p1,p2]=PAIR[h%PAIR.length];tile.style.setProperty('--a',p1);tile.style.setProperty('--b',p2);
   if(/^https?:/i.test(c.logo)){const i=new Image;i.loading='lazy';i.alt='';i.onerror=()=>i.remove();i.src=c.logo;tile.append(i)}
-  nm.className='nm';nm.textContent=c.name;eq.className='eq';eq.append(...[0,0,0].map(()=>document.createElement('i')));b.append(tile,nm,eq);b.onclick=()=>{if(c.kind==='show')return openSeries(c);if(c===current&&!v.paused)return full();queue=view;play(c)};
+  nm.className='nm';nm.textContent=c.name;eq.className='eq';eq.append(...[0,0,0].map(()=>document.createElement('i')));b.append(tile,nm,eq);b.onclick=()=>{if(c.kind==='show')return openSeries(c);if(c.info)return openFilm(c);if(c===current&&!v.paused)return full();queue=view;play(c)};
   s.className='star';s.textContent=favs.has(c.url)?'★':'☆';s.setAttribute('aria-label',c.name+' favori');s.setAttribute('aria-pressed',favs.has(c.url));
   s.onclick=()=>{favs.has(c.url)?favs.delete(c.url):favs.add(c.url);s.setAttribute('aria-pressed',favs.has(c.url));s.textContent=favs.has(c.url)?'★':'☆';store.set('favs',[...favs]);if($('group').value===FAV)filter()};
   li.append(b);if(word!=='bölüm')li.append(s);$('list').append(li);
@@ -306,7 +351,7 @@ function lib(src){return libs[src]??=new Promise((ok,no)=>{const s=document.crea
 function stop(){if(engine){try{engine.destroy()}catch{}engine=null}v.pause();v.removeAttribute('src');v.load()}
 const FAIL=APP?'Yayın açılamadı. Kanal kapalı olabilir. Başka bir kanal dene.':'Yayın açılamadı. Kanal kapalı olabilir ya da sunucu tarayıcıyı engelliyor.';
 async function play(c){
- const id=++token;current=c;stop();msg('Yayın açılıyor…');document.title=c.name;$('title').textContent=(c.show?c.show+' · ':'')+c.name;$('seekrow').hidden=true;wake();$('wipe').className='';void $('wipe').offsetWidth;$('wipe').className='go';
+ const id=++token;current=c;layout();stop();msg('Yayın açılıyor…');document.title=c.name;$('title').textContent=(c.show?c.show+' · ':'')+c.name;$('seekrow').hidden=true;wake();$('wipe').className='';void $('wipe').offsetWidth;$('wipe').className='go';
  document.querySelectorAll('#list li').forEach(l=>l.classList.toggle('on',l._c===c));
  const fail=t=>{if(id===token){stop();msg(t||FAIL,true);wake()}};
  const go=()=>v.play().catch(e=>{if(id===token&&e.name==='NotAllowedError')msg('')});
@@ -433,7 +478,7 @@ function lift(e){
 addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
 box.addEventListener('dblclick',e=>{if(!e.target.closest('#ctl'))full()});
 document.addEventListener('keydown',e=>{
- if($('dlg').open||$('about').open||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,select,textarea'))return;
+ if(document.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,select,textarea'))return;
  const big=document.fullscreenElement||box.classList.contains('full');
  if(APP&&!big)return;
  if(big&&e.key==='Enter'&&!e.target.closest('#ctl')){e.preventDefault();toggle();wake();return}
@@ -473,6 +518,9 @@ function setTab(t){tab=t;$('px').hidden=t!=='x';$('pm').hidden=t!=='m';$('tx').s
 $('tx').onclick=()=>setTab('x');$('tm').onclick=()=>setTab('m');
 $('dlg').addEventListener('close',()=>dropLayer(leaveDlg));
 $('open').onclick=()=>{formErr();openDlg()};$('cancel').onclick=()=>$('dlg').close();
+$('fclose').onclick=leaveFilm;$('film').addEventListener('close',()=>{const c=film;film=null;dropLayer(leaveFilm);if(c&&$('group').value===FAV&&!favs.has(c.url))filter()});
+$('ffav').onclick=()=>{const c=film;favs.has(c.url)?favs.delete(c.url):favs.add(c.url);store.set('favs',[...favs]);filmFav();for(const l of $('list').children)if(l._c===c){const s=l.querySelector('.star'),on=favs.has(c.url);if(s){s.textContent=on?'★':'☆';s.setAttribute('aria-pressed',on)}}};
+$('fplay').onclick=()=>{const c=film;queue=view;if(!NATIVE)leaveFilm();play(c)};
 $('info').onclick=()=>{$('about').showModal();addLayer(leaveAbout)};$('aboutX').onclick=leaveAbout;$('about').addEventListener('close',()=>dropLayer(leaveAbout));
 $('demo').onclick=()=>{setList(DEMO);store.set('src',null);$('dlg').close()};
 async function fetchList(u){
@@ -501,7 +549,7 @@ $('form').onsubmit=async e=>{
  b.disabled=false;b.textContent='Bağlan';
 };
 (async()=>{
- const s=store.get('src',null);
+ layout();const s=store.get('src',null);
  if(!s){openDlg();return}
  if(s.x){$('xs').value=s.x.server;$('xu').value=s.x.user;$('xp').value=s.x.pass}else setTab('m');
  if(s.url)$('url').value=s.url;
