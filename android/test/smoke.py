@@ -26,6 +26,9 @@ class H(BaseHTTPRequestHandler):
         b=json.dumps(d).encode();self.send_response(200);self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
 threading.Thread(target=ThreadingHTTPServer(('0.0.0.0',8000),H).serve_forever,daemon=True).start()
 def adb(*a):return subprocess.run(['adb','shell',*a],capture_output=True,text=True).stdout
+def why():
+    print('--- cokme');print(adb('logcat','-b','crash','-d')[-3500:]);print('--- uygulama')
+    print('\n'.join(l for l in adb('logcat','-d').splitlines() if 'orhanonder' in l or 'chromium' in l or 'ExoPlayer' in l)[-6000:])
 def nodes():
     adb('uiautomator','dump','/sdcard/u.xml');x=adb('cat','/sdcard/u.xml')
     try:return [n.attrib for n in ET.fromstring(x).iter('node')]
@@ -38,7 +41,7 @@ def wait(f,what,t=90):
         for n in (ns:=nodes()):
             if f(n):print('OK',what,flush=True);return n
         time.sleep(2)
-    print('BULUNAMADI',what,[n.get('text') for n in ns if n.get('text')]);print(adb('uiautomator','dump','/sdcard/u.xml'),adb('logcat','-d','-s','chromium:*','AndroidRuntime:*')[-5000:]);sys.exit(1)
+    print('BULUNAMADI',what,[n.get('text') for n in ns if n.get('text')]);why();sys.exit(1)
 txt=lambda s:lambda n:s in (n.get('text') or '')
 subprocess.run(['adb','install','-r','android/out/IptvO.apk'],check=True)
 # Sonsuz animasyonlar uiautomator'ı bekletir; hareketi azalt ayarı onları durdurur
@@ -59,7 +62,7 @@ def watch(what):
     while time.time()<end:
         time.sleep(4);adb('input','tap','600','300');ns=nodes();t=[n['text'] for n in ns if n.get('text')]
         if any(re.fullmatch(r'00:(0[2-9]|[1-5]\d)',x) and n['resource-id'].endswith('exo_position') for n in ns for x in [n.get('text') or '']):print('OK',what,t,flush=True);return
-    print('OYNAMADI',what,t);print(adb('logcat','-d')[-6000:]);sys.exit(1)
+    print('OYNAMADI',what,t);why();sys.exit(1)
 def back():
     adb('input','keyevent','4');time.sleep(2)
     if 'PlayerActivity' in adb('dumpsys','activity','activities').split('ResumedActivity')[-1][:300]:adb('input','keyevent','4');time.sleep(2)
