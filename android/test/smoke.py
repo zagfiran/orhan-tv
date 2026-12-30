@@ -28,7 +28,8 @@ threading.Thread(target=ThreadingHTTPServer(('0.0.0.0',8000),H).serve_forever,da
 def adb(*a):return subprocess.run(['adb','shell',*a],capture_output=True,text=True).stdout
 def why():
     print('--- cokme');print(adb('logcat','-b','crash','-d')[-3500:]);print('--- uygulama')
-    print('\n'.join(l for l in adb('logcat','-d').splitlines() if 'orhanonder' in l or 'chromium' in l or 'ExoPlayer' in l)[-6000:])
+    L=[l for l in adb('logcat','-b','main,system,events','-d').splitlines() if ('orhanonder' in l or 'am_kill' in l or 'am_low' in l or 'webview' in l.lower() and 'died' in l) and 'nativeloader' not in l and 'dalvik' not in l]
+    print('\n'.join(l[:300] for l in L[-60:]))
 def nodes():
     adb('uiautomator','dump','/sdcard/u.xml');x=adb('cat','/sdcard/u.xml')
     try:return [n.attrib for n in ET.fromstring(x).iter('node')]
