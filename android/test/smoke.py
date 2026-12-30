@@ -31,7 +31,7 @@ def why():
     L=[l for l in adb('logcat','-b','main,system,events','-d').splitlines() if ('orhanonder' in l or 'am_kill' in l or 'am_low' in l or 'webview' in l.lower() and 'died' in l) and 'nativeloader' not in l and 'dalvik' not in l]
     print('\n'.join(l[:300] for l in L[-60:]))
 def nodes():
-    adb('uiautomator','dump','/sdcard/u.xml');x=adb('cat','/sdcard/u.xml')
+    adb('rm','-f','/sdcard/u.xml');adb('uiautomator','dump','/sdcard/u.xml');x=adb('cat','/sdcard/u.xml')
     try:return [n.attrib for n in ET.fromstring(x).iter('node')]
     except ET.ParseError:return []
 def tap(n):
@@ -59,15 +59,16 @@ adb('input','keyevent','66')
 wait(txt('Sahte Kanal'),'kanal listesi')
 adb('am','force-stop','com.orhanonder.iptvo');time.sleep(10);adb('am','start','-n','com.orhanonder.iptvo/.MainActivity')
 wait(txt('Sahte Kanal'),'yeniden açılışta kayıtlı giriş')
-def watch(what):
-    end=time.time()+60
-    while time.time()<end:
-        time.sleep(4);adb('input','tap','600','300');ns=nodes();t=[n['text'] for n in ns if n.get('text')]
-        if any(re.fullmatch(r'00:(0[2-9]|[1-5]\d)',x) and n['resource-id'].endswith('exo_position') for n in ns for x in [n.get('text') or '']):print('OK',what,t,flush=True);return
-    print('OYNAMADI',what,t);why();sys.exit(1)
-def back():
-    adb('input','keyevent','4');time.sleep(2)
-    if 'PlayerActivity' in adb('dumpsys','activity','activities').split('ResumedActivity')[-1][:300]:adb('input','keyevent','4');time.sleep(2)
-tap(wait(txt('Filmler'),'Filmler düğmesi'));tap(wait(txt('Sahte Film'),'film listesi (kategoriyle)'));watch('MKV film oynuyor');back()
-tap(wait(txt('Diziler'),'Diziler düğmesi'));tap(wait(txt('Sahte Dizi'),'dizi listesi'));tap(wait(txt('1. sezon 1. bölüm'),'bölümler'));watch('dizi bölümü oynuyor')
+def watch(what,shot):
+    # Oynarken ekran hiç durulmadığı için uiautomator okuyamaz; oynatıcının kendi kaydına bakılır
+    adb('logcat','-c');time.sleep(14);adb('input','tap','600','300');time.sleep(1)
+    open(f'android/out/paket/{shot}.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
+    for _ in range(3):
+        adb('input','keyevent','4');time.sleep(3)
+        pos=[int(x) for x in re.findall(r'konum=(\d+)',adb('logcat','-d','-s','IptvO:I'))]
+        if pos:break
+    if not pos or max(pos)<5000:print('OYNAMADI',what,pos);why();sys.exit(1)
+    print('OK',what,'konum ms:',pos[0],flush=True)
+tap(wait(txt('Filmler'),'Filmler düğmesi'));tap(wait(txt('Sahte Film'),'film listesi (kategoriyle)'));watch('MKV film oynuyor','film')
+tap(wait(txt('Diziler'),'Diziler düğmesi'));tap(wait(txt('Sahte Dizi'),'dizi listesi'));tap(wait(txt('1. sezon 1. bölüm'),'bölümler'));watch('dizi bölümü oynuyor','dizi')
 print('TAMAM')

@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -89,6 +90,7 @@ public class PlayerActivity extends Activity {
                 title.setText(m == null ? "" : m.mediaMetadata.title);
                 soundWarned = false;
             }
+            @Override public void onRenderedFirstFrame() { Log.i("IptvO", "ilk kare"); }
             @Override public void onPlaybackStateChanged(int s) { if (s == Player.STATE_ENDED) finish(); }
             @Override public void onPlayerError(PlaybackException e) {
                 boolean net = e.errorCode >= 2000 && e.errorCode < 3000;
@@ -136,7 +138,7 @@ public class PlayerActivity extends Activity {
         if (e.getKeyCode() == KeyEvent.KEYCODE_BACK || view == null) return super.dispatchKeyEvent(e);
         return view.dispatchKeyEvent(e) || super.dispatchKeyEvent(e);
     }
-    private void keep() { if (player != null) { index = player.getCurrentMediaItemIndex(); position = player.getCurrentPosition(); } }
+    private void keep() { if (player != null) { index = player.getCurrentMediaItemIndex(); position = player.getCurrentPosition(); Log.i("IptvO", "konum=" + position); } }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); keep(); b.putInt("i", index); b.putLong("p", position); }
     @Override protected void onStop() { super.onStop(); keep(); if (player != null) { view.setPlayer(null); player.release(); player = null; } }
 }

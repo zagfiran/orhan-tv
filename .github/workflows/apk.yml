@@ -45,4 +45,5 @@ jobs:
           sleep 15
           python3 android/test/smoke.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with: {name: paket, path: android/out/paket, retention-days: 7}
