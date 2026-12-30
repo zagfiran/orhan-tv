@@ -3,13 +3,26 @@ import json,re,subprocess,threading,time,sys
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs
 import xml.etree.ElementTree as ET
+VIDEO=open('/tmp/t.mkv','rb').read()
 class H(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def do_GET(self):
-        q=parse_qs(urlparse(self.path).query);a=q.get('action',[''])[0]
-        print('SUNUCU',urlparse(self.path).path,a,flush=True)
-        d={'':{'user_info':{'auth':1,'status':'Active'}},'get_live_categories':[{'category_id':'1','category_name':'Deneme'}],
-           'get_live_streams':[{'name':'Sahte Kanal','stream_id':1,'category_id':'1'}]}.get(a,[])
+        u=urlparse(self.path);q=parse_qs(u.query);a=q.get('action',[''])[0];cat=q.get('category_id')
+        print('SUNUCU',u.path,a,cat or '',self.headers.get('Range') or '',flush=True)
+        if u.path.endswith('.mkv'):
+            m=re.match(r'bytes=(\d+)-',self.headers.get('Range') or '');n=int(m[1]) if m else 0
+            self.send_response(206 if m else 200);self.send_header('Content-Type','video/x-matroska');self.send_header('Accept-Ranges','bytes')
+            if m:self.send_header('Content-Range',f'bytes {n}-{len(VIDEO)-1}/{len(VIDEO)}')
+            self.send_header('Content-Length',str(len(VIDEO)-n));self.end_headers()
+            try:self.wfile.write(VIDEO[n:])
+            except OSError:pass
+            return
+        c=[{'category_id':'1','category_name':'Deneme'}]
+        d={'':{'user_info':{'auth':1,'status':'Active'}},'get_live_categories':c,'get_vod_categories':c,'get_series_categories':c,
+           'get_live_streams':[{'name':'Sahte Kanal','stream_id':1,'category_id':'1'}],
+           'get_vod_streams':[{'name':'Sahte Film','stream_id':2,'category_id':'1','container_extension':'mkv'}] if cat else [], # yalnızca kategoriyle verir
+           'get_series':[{'name':'Sahte Dizi','series_id':3,'category_id':'1'}],
+           'get_series_info':{'episodes':{'1':[{'id':'4','episode_num':1,'title':'','container_extension':'mkv','season':1}]}}}.get(a,[])
         b=json.dumps(d).encode();self.send_response(200);self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
 threading.Thread(target=ThreadingHTTPServer(('0.0.0.0',8000),H).serve_forever,daemon=True).start()
 def adb(*a):return subprocess.run(['adb','shell',*a],capture_output=True,text=True).stdout
@@ -33,7 +46,23 @@ for k in ('window_animation_scale','transition_animation_scale','animator_durati
 adb('am','start','-n','com.orhanonder.iptvo/.MainActivity')
 wait(txt('Bağlan'),'giriş ekranı')
 for i,v in enumerate(['http://10.0.2.2:8000','demo','demo']):
-    e=[n for n in nodes() if n['class']=='android.widget.EditText'];tap(e[i]);adb('input','text',v);time.sleep(1)
+    for _ in range(4): # sanal klavye bazen harf düşürür
+        e=[n for n in nodes() if n['class']=='android.widget.EditText'][i];tap(e);adb('input','keycombination','113','29');adb('input','keyevent','67');adb('input','text',v);time.sleep(1)
+        t=[n for n in nodes() if n['class']=='android.widget.EditText'][i]['text']
+        if t==v or (i==2 and len(t)==len(v)):break
 adb('input','keyevent','66')
-wait(txt('Sahte Kanal'),'http sunucudan kanal listesi (CORS yok)')
+wait(txt('Sahte Kanal'),'kanal listesi')
+adb('am','force-stop','com.orhanonder.iptvo');time.sleep(2);adb('am','start','-n','com.orhanonder.iptvo/.MainActivity')
+wait(txt('Sahte Kanal'),'yeniden açılışta kayıtlı giriş')
+def watch(what):
+    end=time.time()+60
+    while time.time()<end:
+        time.sleep(4);adb('input','tap','600','300');ns=nodes();t=[n['text'] for n in ns if n.get('text')]
+        if any(re.fullmatch(r'00:(0[2-9]|[1-5]\d)',x) and n['resource-id'].endswith('exo_position') for n in ns for x in [n.get('text') or '']):print('OK',what,t,flush=True);return
+    print('OYNAMADI',what,t);print(adb('logcat','-d')[-6000:]);sys.exit(1)
+def back():
+    adb('input','keyevent','4');time.sleep(2)
+    if 'PlayerActivity' in adb('dumpsys','activity','activities').split('ResumedActivity')[-1][:300]:adb('input','keyevent','4');time.sleep(2)
+tap(wait(txt('Filmler'),'Filmler düğmesi'));tap(wait(txt('Sahte Film'),'film listesi (kategoriyle)'));watch('MKV film oynuyor');back()
+tap(wait(txt('Diziler'),'Diziler düğmesi'));tap(wait(txt('Sahte Dizi'),'dizi listesi'));tap(wait(txt('1. sezon 1. bölüm'),'bölümler'));watch('dizi bölümü oynuyor')
 print('TAMAM')

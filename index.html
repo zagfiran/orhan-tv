@@ -112,6 +112,7 @@ dialog .brand{font-size:32px;display:flex;justify-content:center;margin-bottom:1
 dialog label{display:block;margin:12px 0 4px;font-size:14px;color:var(--mute)}
 dialog input,dialog textarea{width:100%}
 dialog textarea{height:70px;resize:vertical}
+#keepL{display:flex;align-items:center;gap:10px;min-height:44px;margin:10px 0 0;color:var(--text);font-size:16px}#keepL input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--gold)}
 #formErr{color:var(--err);margin:12px 0 0}
 @media(max-width:800px) and (orientation:portrait){body{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}#box{aspect-ratio:16/9;max-height:50dvh}}
 @media(max-width:960px) and (orientation:landscape){body{grid-template-columns:minmax(0,1fr) 300px}}
@@ -150,6 +151,7 @@ dialog textarea{height:70px;resize:vertical}
   <label for="file">veya dosya</label><input id="file" type="file">
   <label for="txt">veya içeriği yapıştır</label><textarea id="txt" spellcheck="false"></textarea>
  </div>
+ <label id="keepL"><input id="keep" type="checkbox" checked> Giriş bilgilerimi kaydet</label>
  <p id="formErr" role="alert" hidden></p>
  <button id="load" class="main">Bağlan</button>
  <button type="button" id="demo" class="link">Test yayınlarını aç</button>
@@ -165,7 +167,9 @@ dialog textarea{height:70px;resize:vertical}
 <script>
 const APP=location.href.startsWith('file:///android_asset/');
 const $=id=>document.getElementById(id), v=$('v');
-const store={get(k,d){try{return JSON.parse(localStorage.getItem('iptv.'+k))??d}catch{return d}},set(k,x){try{localStorage.setItem('iptv.'+k,JSON.stringify(x));return true}catch{return false}}};
+// Android uygulamasında telefonun kalıcı hafızası, tarayıcıda localStorage kullanılır
+const NATIVE=APP&&window.IptvoApp;
+const store={get(k,d){try{return JSON.parse(NATIVE?NATIVE.load(k):localStorage.getItem('iptv.'+k))??d}catch{return d}},set(k,x){try{const j=JSON.stringify(x);if(NATIVE)return NATIVE.save(k,j);localStorage.setItem('iptv.'+k,j);return true}catch{return false}}};
 const DEMO=`#EXTM3U
 #EXTINF:-1 group-title="Test",Mux test yayını
 https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
@@ -246,10 +250,19 @@ async function xtream({server,user,pass}){
  if(u.status&&u.status!=='Active')throw Error('Hesap etkin değil (durum: '+u.status+').');
  const f=u.allowed_output_formats,ext=Array.isArray(f)&&f.length&&!f.includes('m3u8')&&f.includes('ts')?'ts':'m3u8';
  const link=(k,id,e)=>`${base}/${k}/${encodeURIComponent(user)}/${encodeURIComponent(pass)}/${id}.${e}`;
+ const rows=x=>(Array.isArray(x)?x:x&&typeof x==='object'?Object.values(x):[]).filter(y=>y&&typeof y==='object');
  const get=async(cat,list,make)=>{
-  const [cats,items]=await Promise.all([api(cat).catch(()=>[]),api(list)]);
-  const names=new Map((Array.isArray(cats)?cats:[]).map(c=>[String(c.category_id),c.category_name]));
-  return (Array.isArray(items)?items:[]).map(c=>({name:String(c.name||c.title||'Adsız'),group:names.get(String(c.category_id))||'Diğer',logo:c.stream_icon||c.cover||'',...make(c)}));
+  let err;const [cats,first]=await Promise.all([api(cat).then(rows,()=>[]),api(list).then(rows,e=>{err=e;return []})]);
+  let items=first;
+  // Bazı sunucular tüm listeyi tek seferde vermez; o zaman kategori kategori iste
+  if(!items.length&&cats.length){
+   const todo=[...cats],got=new Map();
+   await Promise.all([1,2,3].map(async()=>{for(let c;c=todo.shift();){try{for(const x of rows(await api(list+'&category_id='+encodeURIComponent(c.category_id))))got.set(String(x.stream_id??x.series_id),{...x,category_id:x.category_id??c.category_id})}catch(e){err=e}}}));
+   items=[...got.values()];
+  }
+  if(!items.length&&err)throw err;
+  const names=new Map(cats.map(c=>[String(c.category_id),c.category_name]));
+  return items.map(c=>({name:String(c.name||c.title||'Adsız'),group:names.get(String(c.category_id))||'Diğer',logo:c.stream_icon||c.cover||'',...make(c)}));
  };
  const episodes=async(id,name)=>{
   const e=(await api('get_series_info&series_id='+encodeURIComponent(id)))?.episodes;
@@ -297,6 +310,10 @@ async function play(c){
  document.querySelectorAll('#list li').forEach(l=>l.classList.toggle('on',l._c===c));
  const fail=t=>{if(id===token){stop();msg(t||FAIL,true);wake()}};
  const go=()=>v.play().catch(e=>{if(id===token&&e.name==='NotAllowedError')msg('')});
+ if(NATIVE&&c.kind!=='live'){
+  const q=c.kind==='series'?queue.slice(Math.max(0,queue.indexOf(c)),queue.indexOf(c)+100):[c];
+  msg(c.name);NATIVE.play(JSON.stringify((q.length?q:[c]).map(x=>({url:x.url,title:(x.show?x.show+' · ':'')+x.name}))));return;
+ }
  const path=c.url.split(/[?#]/)[0].toLowerCase();
  try{
   if(FILE.test(path)||(c.kind!=='live'&&!/\.(m3u8|ts)$/.test(path))){v.src=c.url;go();return}
@@ -469,6 +486,7 @@ $('form').onsubmit=async e=>{
   if(tab==='x'){
    const x={server:$('xs').value.trim(),user:$('xu').value.trim(),pass:$('xp').value.trim()};
    if(!x.server||!x.user||!x.pass)throw Error('Sunucu, kullanıcı adı ve şifreyi doldur.');
+   if($('keep').checked)store.set('src',{x});
    await xtream(x);src={x};
   }else{
    const f=$('file').files[0],t=$('txt').value.trim(),u=$('url').value.trim();
@@ -477,7 +495,8 @@ $('form').onsubmit=async e=>{
    setList(text);src=!f&&!t?{url:u}:{text};
   }
   $('dlg').close();$('file').value='';$('txt').value='';
-  if(!store.set('src',src))$('count').textContent+=' · Kaydedilemedi, sonraki açılışta yeniden gir.';
+  if(!$('keep').checked)store.set('src',null);
+  else if(!store.set('src',src))$('count').textContent+=' · Kaydedilemedi, sonraki açılışta yeniden gir.';
  }catch(err){formErr(err.message)}
  b.disabled=false;b.textContent='Bağlan';
 };

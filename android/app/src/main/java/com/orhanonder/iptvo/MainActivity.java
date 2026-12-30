@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -81,8 +82,18 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new Bridge(), "IptvoApp");
         web.loadUrl(HOME);
         web.requestFocus();
+    }
+
+    /** Sayfanın çağırdığı işlevler: kalıcı kayıt ve film oynatma. */
+    private final class Bridge {
+        @JavascriptInterface public String load(String k) { return getSharedPreferences("iptvo", 0).getString(k, null); }
+        @JavascriptInterface public boolean save(String k, String v) { return getSharedPreferences("iptvo", 0).edit().putString(k, v).commit(); }
+        @JavascriptInterface public void play(String list) {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, PlayerActivity.class).putExtra("list", list)));
+        }
     }
 
     private void bars(boolean show) {
