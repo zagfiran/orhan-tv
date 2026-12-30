@@ -47,6 +47,7 @@ txt=lambda s:lambda n:s in (n.get('text') or '')
 subprocess.run(['adb','install','-r','android/out/IptvO.apk'],check=True)
 # Sonsuz animasyonlar uiautomator'ı bekletir; hareketi azalt ayarı onları durdurur
 for k in ('window_animation_scale','transition_animation_scale','animator_duration_scale'):adb('settings','put','global',k,'0')
+adb('settings','put','secure','immersive_mode_confirmations','confirmed')
 adb('am','start','-n','com.orhanonder.iptvo/.MainActivity')
 wait(txt('Bağlan'),'giriş ekranı')
 for i,v in enumerate(['http://10.0.2.2:8000','demo','demo']):
@@ -56,7 +57,7 @@ for i,v in enumerate(['http://10.0.2.2:8000','demo','demo']):
         if t==v or (i==2 and len(t)==len(v)):break
 adb('input','keyevent','66')
 wait(txt('Sahte Kanal'),'kanal listesi')
-adb('am','force-stop','com.orhanonder.iptvo');time.sleep(2);adb('am','start','-n','com.orhanonder.iptvo/.MainActivity')
+adb('am','force-stop','com.orhanonder.iptvo');time.sleep(10);adb('am','start','-n','com.orhanonder.iptvo/.MainActivity')
 wait(txt('Sahte Kanal'),'yeniden açılışta kayıtlı giriş')
 def watch(what):
     end=time.time()+60
