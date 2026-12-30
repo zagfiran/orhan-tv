@@ -5,7 +5,7 @@ on:
     paths: [index.html, 'android/**', .github/workflows/apk.yml]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -44,6 +44,5 @@ jobs:
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 /tmp/emu.log; exit 1; }
           sleep 15
           python3 android/test/smoke.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: paket, path: android/out/paket, retention-days: 7}
+      - name: Derleme paketini koy
+        run: gh release create "derleme-$VERSION" android/out/paket/* --prerelease --target "$GITHUB_SHA" --title "Derleme $VERSION (kurulmaz)" --notes "İmzasız ara dosyalar. Kurulacak dosya IptvO.apk'dır."
