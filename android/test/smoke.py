@@ -25,9 +25,11 @@ def wait(f,what,t=90):
         for n in (ns:=nodes()):
             if f(n):print('OK',what,flush=True);return n
         time.sleep(2)
-    print('BULUNAMADI',what,[n.get('text') for n in ns if n.get('text')]);print(adb('logcat','-d')[-6000:]);sys.exit(1)
+    print('BULUNAMADI',what,[n.get('text') for n in ns if n.get('text')]);print(adb('uiautomator','dump','/sdcard/u.xml'),adb('logcat','-d','-s','chromium:*','AndroidRuntime:*')[-5000:]);sys.exit(1)
 txt=lambda s:lambda n:s in (n.get('text') or '')
 subprocess.run(['adb','install','-r','android/out/IptvO.apk'],check=True)
+# Sonsuz animasyonlar uiautomator'ı bekletir; hareketi azalt ayarı onları durdurur
+for k in ('window_animation_scale','transition_animation_scale','animator_duration_scale'):adb('settings','put','global',k,'0')
 adb('am','start','-n','com.orhanonder.iptvo/.MainActivity')
 wait(txt('Bağlan'),'giriş ekranı')
 for i,v in enumerate(['http://10.0.2.2:8000','demo','demo']):
