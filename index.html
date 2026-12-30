@@ -402,7 +402,7 @@ $('zoom').onclick=()=>{
 new ResizeObserver(()=>zoomTo(Z)).observe(box);
 const mid=(x,y)=>{const r=box.getBoundingClientRect();return[x-r.left-r.width/2,y-r.top-r.height/2]};
 box.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Z*Math.exp(-e.deltaY*.0015),...mid(e.clientX,e.clientY));toast(zText())},{passive:false});
-// Dokunma: sağa/sola = kanal (filmde 10 sn), yukarı/aşağı = ses, yakınken sürükle = görüntüyü kaydır
+// Dokunma: sağa/sola = kanal (filmde 10 sn), yukarı/aşağı = ses (uygulamada sol yarı = parlaklık), yakınken sürükle = görüntüyü kaydır
 let g0=null,pinch=null;const pts=new Map();
 const two=()=>{const [a,b]=[...pts.values()];return{d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),c:mid((a.x+b.x)/2,(a.y+b.y)/2)}};
 box.addEventListener('pointerdown',e=>{
@@ -410,7 +410,7 @@ box.addEventListener('pointerdown',e=>{
  if(e.pointerType==='mouse'&&e.button)return;
  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pts.size===2){pinch={...two(),z:Z,x:X,y:Y};g0=null}
- else if(pts.size===1)g0={x:e.clientX,y:e.clientY,vol:v.muted?0:v.volume,px:X,py:Y,idle:box.classList.contains('idle'),dir:''};
+ else if(pts.size===1)g0={x:e.clientX,y:e.clientY,vol:v.muted?0:v.volume,px:X,py:Y,light:NATIVE&&mid(e.clientX,0)[0]<0?NATIVE.light():null,idle:box.classList.contains('idle'),dir:''};
 });
 box.addEventListener('pointermove',e=>{
  if(e.pointerType==='mouse')wake();
@@ -420,7 +420,7 @@ box.addEventListener('pointermove',e=>{
  if(!g0)return;const dx=e.clientX-g0.x,dy=e.clientY-g0.y;
  if(!g0.dir&&Math.hypot(dx,dy)>14)g0.dir=Z>1?'pan':Math.abs(dx)>Math.abs(dy)?'x':'y';
  if(g0.dir==='pan')zoomTo(Z,g0.px+dx,g0.py+dy);
- else if(g0.dir==='y'&&e.pointerType!=='mouse'){setVol(g0.vol-dy/(box.clientHeight*.7));toast('Ses %'+Math.round(v.volume*100))}
+ else if(g0.dir==='y'&&e.pointerType!=='mouse'){if(g0.light!==null){const b=Math.max(.01,Math.min(1,g0.light-dy/(box.clientHeight*.7)));NATIVE.setLight(b);toast('Parlaklık %'+Math.round(b*100));return}setVol(g0.vol-dy/(box.clientHeight*.7));toast('Ses %'+Math.round(v.volume*100))}
 });
 function lift(e){
  if(!pts.delete(e.pointerId))return;

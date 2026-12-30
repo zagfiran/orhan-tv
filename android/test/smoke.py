@@ -69,6 +69,21 @@ def watch(what,shot):
         if pos:break
     if not pos or max(pos)<5000:print('OYNAMADI',what,pos);why();sys.exit(1)
     print('OK',what,'konum ms:',pos[0],flush=True)
-tap(wait(txt('Filmler'),'Filmler düğmesi'));tap(wait(txt('Sahte Film'),'film listesi (kategoriyle)'));watch('MKV film oynuyor','film')
+def log(k):return re.findall(k+r'=([\d.]+)',adb('logcat','-d','-s','IptvO:I'))
+def shot(n):open(f'android/out/paket/{n}.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
+def gestures():
+    """Oynarken: sağ/sol kaydırma ve boyut düğmesi (yatay 2400x1080)"""
+    time.sleep(8);adb('logcat','-c')
+    def sw(x,a,b,n=None):
+        p=subprocess.Popen(['adb','shell','input','swipe',str(x),str(a),str(x),str(b),'2500'])
+        if n:time.sleep(1.6);shot(n)
+        p.wait();time.sleep(1)
+    sw(1900,300,700);sw(1900,700,300,'ses');v=[float(x) for x in log('ses')]
+    sw(500,300,700);sw(500,700,300,'isik');b=[float(x) for x in log('isik')]
+    time.sleep(5);adb('input','tap','1200','250');time.sleep(1);shot('sigdir');adb('input','tap','2270','70');time.sleep(1);shot('buyut');m=log('ekran')
+    print('ses',v,'isik',b,'ekran',m,flush=True)
+    if not(len(v)==2 and v[1]>v[0] and len(b)==2 and b[1]>b[0] and m==['1']):print('HAREKET HATASI');why();sys.exit(1)
+    print('OK kaydırma ve boyut düğmesi')
+tap(wait(txt('Filmler'),'Filmler düğmesi'));tap(wait(txt('Sahte Film'),'film listesi (kategoriyle)'));gestures();watch('MKV film oynuyor','film')
 tap(wait(txt('Diziler'),'Diziler düğmesi'));tap(wait(txt('Sahte Dizi'),'dizi listesi'));tap(wait(txt('1. sezon 1. bölüm'),'bölümler'));watch('dizi bölümü oynuyor','dizi')
 print('TAMAM')

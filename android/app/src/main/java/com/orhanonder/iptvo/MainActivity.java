@@ -91,6 +91,8 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface public String load(String k) { return getSharedPreferences("iptvo", 0).getString(k, null); }
         @JavascriptInterface public boolean save(String k, String v) { return getSharedPreferences("iptvo", 0).edit().putString(k, v).commit(); }
+        @JavascriptInterface public float light() { return Light.get(MainActivity.this); }
+        @JavascriptInterface public void setLight(float v) { runOnUiThread(() -> Light.set(MainActivity.this, v)); }
         @JavascriptInterface public void play(String list) {
             runOnUiThread(() -> startActivity(new Intent(MainActivity.this, PlayerActivity.class).putExtra("list", list)));
         }
